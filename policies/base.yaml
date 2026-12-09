@@ -1,0 +1,134 @@
+# ============================================================
+# Minimal policy for application sandboxing
+# Based on tests performed: probe_ns, seccomp_test, landlock_test, suid_test, probe_caps_full.
+# ============================================================
+
+version: "0.1"
+description: "Minimal policy for a sandboxed application"
+category: "base"
+
+# ------------------------------------------------------------
+# 1. NAMESPACES
+# Based on tests with probe_ns: bwrap --unshare-all isolates mnt, pid, net, ipc, uts, user, cgroup. 
+# It does NOT isolate time (a limitation of bwrap 0.11.0).
+# ------------------------------------------------------------
+namespaces:
+  mnt: true
+  pid: true
+  net: true
+  ipc: true
+  uts: true
+  user: true
+  cgroup: true
+  time: false   # not supported by bwrap 0.11.0;
+                # the kernel supports it (verified with sudo unshare --time),
+                # but the bubblewrap backend does not expose it.
+
+# ------------------------------------------------------------
+# 2. FILESYSTEM (Landlock)
+# From landlock_test: the ruleset is an allow-list. 
+# The handled operations are denied by default; they are permitted only under paths with an associated rule.
+# ------------------------------------------------------------
+filesystem:
+  # Operations handled by Landlock (handled_access_fs).
+  # Must be consistent with those in the test.
+  handled_operations:
+    - write_file
+    - remove_file
+    - remove_dir
+    - make_dir
+    - make_reg
+
+  # Path with write access (explicit rule).
+  # If a path is not here, the handled operations are denied.
+  write:
+    - /tmp
+
+  # Path with read access (explicit rule).
+  # Note: Landlock distinguishes operations; this is simplified.
+  read:
+    - /usr
+    - /lib
+    - /lib64
+    - /etc
+
+  # Path explicitly denied (optional: with allow-list), what is not allowed is already denied. 
+  # Only for documenting sensitive paths that should never be allowed.)
+  deny:
+    - /etc/shadow
+    - /root
+
+# ------------------------------------------------------------
+# 3. SYSCALLS (seccomp)
+# From seccomp_test: a filter with SCMP_ACT_ERRNO(EPERM) blocks the syscall.
+# The policy must declare the profile and the exceptions.
+# ------------------------------------------------------------
+syscalls:
+  # Basic profile. "minimal" = only the necessary syscalls.
+  # Note: automatic generation is not implemented; 
+  # for now it starts from manual/calibrated profiles.
+  profile: minimal
+
+  # Explicit exceptions (syscalls to be allowed even if the profile would otherwise block them).
+  # Example: if the target application requires a specific syscall.
+  allow: []
+
+  # Syscalls to be explicitly blocked, even if the profile would otherwise allow them.
+  # Example: ptrace (attack vector).
+  deny:
+    - ptrace
+    - execve   # if the application should not launch child processes
+
+# ------------------------------------------------------------
+# 4. CAPABILITIES
+# From probe_caps_full: the initial state has CapEff=0 and CapBnd full. 
+# For a robust sandbox, CapEff, CapPrm, CapBnd, and CapAmb should all be set to zero. bwrap --unshare-all already does this (capbnd=0).
+# ------------------------------------------------------------
+capabilities:
+  # "drop: ALL" means resetting all sets to zero.
+  # The launcher must verify that CapEff, CapPrm, CapBnd, and CapAmb are all 0 after the setup.
+  drop: ALL
+
+# ------------------------------------------------------------
+# 5. MAC (SELinux) — PLACEHOLDER
+# Not yet implemented/tested. The policy declares the target domain,
+# but the SELinux backend requires a system policy to be configured
+# (typebounds or nnp_transition).
+# ------------------------------------------------------------
+mac_context:
+  selinux_domain: myapp_t   # placeholder: to be defined
+  status: pending           # not yet implemented
+
+# ------------------------------------------------------------
+# 6. REQUIREMENTS AND BEHAVIOR IN THE EVENT OF AN ERROR
+# From suid_test: no_new_privs blocks the escalation via SUID.
+# The launcher must fail closed if a required check cannot be applied.
+# ------------------------------------------------------------
+requirements:
+  fail_closed: true
+
+  # Mandatory checks: if one fails, the launcher will not start
+  # the application.
+  mandatory:
+    - no_new_privs    # prerequisite for seccomp and Landlock
+    - namespaces
+    - seccomp
+    - landlock
+
+  # Order of application (documented, not yet implemented).
+  # Note: the order is constrained by dependencies.
+  order:
+    - no_new_privs
+    - landlock        # before seccomp: seccomp blocks openat
+    - seccomp         # last: the filter is irrevocable
+    # SELinux: depends on execve, to be defined
+    # BPF LSM: TBD
+
+# ------------------------------------------------------------
+# 7. BPF LSM — PLACEHOLDER
+# Not yet implemented. 
+# It will be selected after the first experimental campaign, based on the remaining gap.
+# ------------------------------------------------------------
+bpf_lsm:
+  status: pending
+  rule: none

@@ -1,0 +1,33 @@
+# Eseguibili - tools
+tools/landlock_abi
+tools/probe0
+tools/probe_ns
+
+# Eseguibili - tests
+tests/landlock_test
+tests/nice_test
+tests/probe_caps_full
+tests/seccomp_test
+tests/suid_helper
+tests/suid_test
+
+# Eseguibili - src
+src/launcher
+src/main.o
+src/policy_free.o
+src/policy_parser.o
+src/policy_validator.o
+
+# File oggetto e dipendenze
+*.o
+*.d
+
+# File temporanei e di output
+tools/mia_baseline.txt
+*.txt
+!notes/*.txt
+
+# File di editor
+.vscode/
+*.swp
+*~
