@@ -1,3 +1,9 @@
+#### [!WARNING] Progetto in fase di sviluppo
+
+Questo progetto è attualmente in fase di studio, progettazione e sviluppo.
+Alcune funzionalità potrebbero essere incomplete, sperimentali, non documentate o soggette a modifiche.
+Il repository è pubblicamente accessibile per finalità di documentazione e sviluppo. Il progetto non deve essere considerato stabile né pronto per un utilizzo in ambiente di produzione.
+
 # Sistema di sandboxing applicativo per Linux
 
 ## 1. Introduzione
