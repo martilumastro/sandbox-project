@@ -458,57 +458,70 @@ I seguenti elementi sono da completare o chiarire durante lo sviluppo:
 - [ ] Definire la gestione amministrativa di launcher e policy installati in percorsi protetti.
 
 
-# Comandi per compilazione ed esecuzione
+## 13. Comandi per compilazione ed esecuzione
 
-## Policy (directory src/ e policies/)
+### Policy (directory src/ e policies/)
 
-### Compilazione Makefile e creazione file oggetto dei programmi c della directory src/
+#### 1. Compilazione Makefile e creazione file oggetto dei programmi c della directory src/
 make clean
+
 make
 
-### Compilazione e creazione dell'eseguibile "launcher" dal parser, validatore e main
+#### 2. Compilazione e creazione dell'eseguibile "launcher" dal parser, validatore e main
 gcc -Wall -Wextra -Wpedantic -std=c11 main.c policy_parser.c policy_validator.c policy_free.c -o launcher -lyaml
 
-### Esecuzione: legge la policy YAML, la valida e stampa il risultato
+#### 3. Esecuzione: legge la policy YAML, la valida e stampa il risultato
 ./launcher ../policies/base.yaml
 
 
-## Sonde e test (directory tools/ e tests/)
+### Sonde e test (directory tools/ e tests/)
 
-### Compilazione ed esecuzione delle sonde
-gcc -Wall -Wextra -Wpedantic -std=c11 landlock_abi.c -o landlock_abi
-./landlock_abi
+#### 1. Compilazione ed esecuzione delle sonde
+- gcc -Wall -Wextra -Wpedantic -std=c11 landlock_abi.c -o landlock_abi
 
-gcc -Wall -Wextra -Wpedantic -std=c11 probe0.c -o probe0
-./probe0
+  ./landlock_abi
 
-gcc -Wall -Wextra -Wpedantic -std=c11 probe_ns.c -o probe_ns
-./probe_ns --capture mia_baseline.txt
-./probe_ns --compare mia_baseline.txt
+- gcc -Wall -Wextra -Wpedantic -std=c11 probe0.c -o probe0
 
-### Compilazione ed esecuzione dei test attivi
-gcc -Wall -Wextra -Wpedantic -std=c11 seccomp_test.c -o seccomp_test $(pkg-config --cflags --libs libseccomp)
-./seccomp_test
+  ./probe0
 
-gcc -Wall -Wextra -Wpedantic -std=c11 landlock_test.c -o landlock_test
-./landlock_test
+- gcc -Wall -Wextra -Wpedantic -std=c11 probe_ns.c -o probe_ns
 
-gcc -Wall -Wextra -Wpedantic -std=c11 suid_helper.c -o suid_helper
-./suid_helper
-gcc -Wall -Wextra -Wpedantic -std=c11 suid_test.c -o suid_test
-./suid_test
+  ./probe_ns --capture mia_baseline.txt
 
-gcc -Wall -Wextra -Wpedantic -std=c11 suid_helper.c -o suid_helper
+  ./probe_ns --compare mia_baseline.txt
+
+#### 2. Compilazione ed esecuzione dei test attivi
+- gcc -Wall -Wextra -Wpedantic -std=c11 seccomp_test.c -o seccomp_test $(pkg-config --cflags --libs libseccomp)
+
+ ./seccomp_test
+
+- gcc -Wall -Wextra -Wpedantic -std=c11 landlock_test.c -o landlock_test
+
+ ./landlock_test
+
+- gcc -Wall -Wextra -Wpedantic -std=c11 suid_helper.c -o suid_helper
+
+  ./suid_helper
+
+- gcc -Wall -Wextra -Wpedantic -std=c11 suid_test.c -o suid_test
+
+  ./suid_test
+
+- gcc -Wall -Wextra -Wpedantic -std=c11 suid_helper.c -o suid_helper
 gcc -Wall -Wextra -Wpedantic -std=c11 suid_test.c -o suid_test
 sudo chown root:root suid_helper
 sudo chmod 4755 suid_helper
-./suid_test
 
-gcc -Wall -Wextra -Wpedantic -std=c11 nice_test.c -o nice_test
-./nice_test
+  ./suid_test
 
-gcc -Wall -Wextra -Wpedantic -std=c11 probe_caps_full.c -o probe_caps_full
-./probe_caps_full
+- gcc -Wall -Wextra -Wpedantic -std=c11 nice_test.c -o nice_test
+
+  ./nice_test
+
+- gcc -Wall -Wextra -Wpedantic -std=c11 probe_caps_full.c -o probe_caps_full
+
+  ./probe_caps_full
 
 ## 13. File nella directory principale
 
