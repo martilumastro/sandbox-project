@@ -523,7 +523,7 @@ sudo chmod 4755 suid_helper
 
   ./probe_caps_full
 
-## 13. File nella directory principale
+## 14. File nella directory principale
 
 - **`README.md`** — documento generale del progetto: descrive il modello di minaccia, i meccanismi studiati, lo stato delle fasi e gli obiettivi futuri. Le descrizioni dei file nelle sottodirectory sono raccolte nei rispettivi README locali.
 - **`.gitignore`** — indica a Git quali eseguibili, file oggetto e output temporanei non includere nel repository; mantiene invece tracciabili le note testuali presenti in `notes/`.
