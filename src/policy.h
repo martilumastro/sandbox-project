@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* Return policy_validator */
+/* Return codes for parse_policy and validate_policy */
 typedef enum {
     POLICY_OK,
     POLICY_ERR_PARSE,

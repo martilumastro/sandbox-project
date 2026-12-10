@@ -8,6 +8,8 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <sys/prctl.h>
+#include <limits.h>
+#include <libgen.h>
 
 /* Display real and effective UIDs for the current process. */
 static void print_ids(const char *label){
@@ -17,10 +19,6 @@ static void print_ids(const char *label){
   printf("[%s] Real UID: %u\n", label, (unsigned int)real_uid);
   printf("[%s] Effective UID: %u\n", label, (unsigned int)effective_uid);
 }
-
-
-#include <limits.h>
-#include <libgen.h>
 
 /* Run the SUID helper and check whether it observed an effective UID change. */
 static int run_helper(int expect_elevation)
