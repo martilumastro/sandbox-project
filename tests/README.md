@@ -1,6 +1,6 @@
 # File della directory `tests/`
 
-Questa directory raccoglie prove mirate sui singoli meccanismi e sulle condizioni del processo. Sono esperimenti indipendenti: il loro superamento non equivale a verificare una sandbox completa né l'interazione di tutti i meccanismi.
+Questa directory raccoglie prove mirate sui singoli meccanismi e sulle condizioni del processo. Sono esperimenti indipendenti e il loro superamento non equivale a verificare una sandbox completa né l'interazione di tutti i meccanismi.
 
 ## `landlock_test.c`
 
@@ -27,6 +27,16 @@ Directory read correctly allowed: /tmp/landlock-test.rrVSsu/allowed
 Directory read correctly denied: /tmp/landlock-test.rrVSsu/restricted
 ```
 
+**Significato:** il programma crea due directory temporanee, allowed e restricted, dentro una directory di test in /tmp. Poi crea un ruleset Landlock che permette le operazioni solo sotto allowed, e lo applica al processo (dopo aver impostato no_new_privs). Da quel momento, il processo è confinato: può leggere e scrivere solo in allowed, mentre tutto ciò che sta in restricted viene negato.
+
+L'output conferma che il confinamento funziona su tre fronti:
+
+- scrittura: creare un file in allowed riesce (Successfully created file), in restricted fallisce con EACCES (Access correctly denied);
+
+- lettura di file: leggere un file in allowed riesce (File read correctly allowed), in restricted fallisce (File read correctly denied);
+
+- lettura di directory: listare allowed riesce (Directory read correctly allowed), restricted fallisce (Directory read correctly denied).
+
 ## `nice_test.c`
 
 Legge le capability effettive e il limite `RLIMIT_NICE`, poi cambia la priorità del processo di prova e controlla il valore osservato. Usa entrambi i dati per stabilire se un aumento di priorità debba essere consentito.
@@ -50,11 +60,22 @@ Testing higher scheduling priority (nice 10 -> -10); expected denied
 Priority increase denied as expected; nice remains 10
 ```
 
+**Significato:** il test legge lo stato del processo, poi prova a cambiare la priorità in due direzioni.
+
+Initial nice value: 0: il processo parte con priorità normale.
+
+CapEff=0x0, CAP_SYS_NICE=not effective: il processo non ha la capability che servirebbe per aumentare la priorità.
+
+RLIMIT_NICE soft limit: 0: non c'è margine configurato per alzare la priorità.
+
+Poi prova a ridurre la priorità (da 0 a 10), l'operazione riesce perché renderlo meno prioritario è sempre permesso. Infine prova ad aumentarla (da 10 a -10), il kernel la rifiuta perché mancano capability e limite. Il nice resta 10, quindi il tentativo fallito non ha cambiato nulla.
+
+ In breve, il risultato mostra come un processo senza privilegi può solo peggiorare la propria priorità, non migliorarla.
+
 ## `probe_caps_full.c`
 
 Legge da `/proc/self/status` i cinque insiemi di capability: inheritable, permitted, effective, bounding e ambient. Mostra le maschere e i nomi conosciuti, segnalando separatamente i bit che la tabella compilata non sa nominare.
-
-È una sonda di osservazione: non modifica le capability.
+È una sonda di osservazione e non modifica le capability.
 
 ### Esecuzione e risultato
 ```bash
@@ -119,6 +140,14 @@ Ambient:
 Mask: 0x0000000000000000
 ```
 
+**Significato:** il programma legge i cinque insiemi di capability del processo e li mostra in formato leggibile. I valori corrispondono allo stato di un processo utente normale:
+
+- Inheritable = 0x800000000 (CAP_WAKE_ALARM): il processo può ereditare solo questa capability, un dettaglio di systemd/Fedora, non un privilegio pericoloso.
+- Permitted = 0x0: nessuna capability permessa, il processo non può usarne nessuna.
+- Effective = 0x0: nessuna capability attiva in questo momento (coerente con probe0).
+- Bounding = 0x1ffffffffff: il "tetto massimo" è pieno, cioè tutte le 41 capability sono teoricamente raggiungibili ma il processo non ne ha il permesso (Permitted=0). Come nel test 1 di probe0, questo è un potenziale che un sandbox deve chiudere.
+- Ambient = 0x0: nessuna capability ambient.
+
 #### Verifica incrociata del parsing
 Output del grep diretto:
 ```bash
@@ -144,6 +173,7 @@ Bounding:    Mask: 0x000001ffffffffff   (tutte le 41 capability)
 Ambient:     Mask: 0x0000000000000000
 ```
 
+**Significato:** il grep diretto su /proc/self/status mostra i valori grezzi (a meno del prefisso 0x e della decodifica in nomi). Confrontandoli con l'output del programma, si vede che coincidono riga per riga. Questo conferma che il parsing è corretto, il programma non tronca, né perde bit, né interpreta male i valori. La decodifica in nomi (CAP_WAKE_ALARM, le 41 capability del bounding) è coerente con le maschere lette.
 
 ## `seccomp_test.c`
 
@@ -171,6 +201,16 @@ mkdir() failed: Operation not permitted
 Seccomp filter is working correctly: mkdir() was blocked as expected.
 ```
 
+**Significato:** il programma verifica che un filtro seccomp blocchi davvero una syscall, non solo che sia "installato".
+
+- Directory created successfully: .../before: prima del filtro, mkdir funziona normalmente.
+- Seccomp rule added successfully, PR_SET_NO_NEW_PRIVS set successfully, Seccomp filter loaded successfully: il filtro è stato costruito, il prerequisito no_new_privs è stato impostato (senza, seccomp_load fallirebbe con EACCES), e il filtro è stato caricato nel kernel.
+- Kernel state verified: NoNewPrivs=1, Seccomp=filter: il programma chiede al kernel di confermare lo stato (PR_GET_NO_NEW_PRIVS e PR_GET_SECCOMP), invece di fidarsi solo del valore di ritorno di seccomp_load. Questo è un controllo in più: il filtro è davvero attivo, non solo "caricato senza errori".
+- mkdir() failed: Operation not permitted: dopo il filtro, mkdir fallisce con EPERM. È la prova che il filtro blocca la syscall, non solo che esiste.
+- Seccomp filter is working correctly: mkdir() was blocked as expected.: il test è conclusivo.
+
+In breve se seccomp_mode=2 (probe0) mostrava solo la presenza di un filtro; questo test dimostra che svolge anche correttamente il lavoro, bloccando la syscall scelta. La differenza tra "configurato" e "funzionante" è esattamente ciò che il test misura.
+
 ## `suid_helper.c`
 
 Stampa UID reale ed effettivo osservati durante l'esecuzione. Il codice di uscita comunica al test se i due UID differiscono, così `suid_test.c` può verificare il risultato senza interpretare l'output testuale.
@@ -189,6 +229,8 @@ Real UID: 1000
 Effective UID: 1000
 ```
 
+**Significato:** il programma è un normale eseguibile dell'utente, UID reale ed effettivo coincidono. È lo stato di partenza, prima di qualsiasi privilegio speciale.
+
 Esito con bit SUID attivo
 ```bash
 sudo chown root:root suid_helper
@@ -201,6 +243,8 @@ sudo chmod 4755 suid_helper
 Real UID: 1000
 Effective UID: 0
 ```
+
+**Significato:** dopo chown root:root e chmod 4755, il binario appartiene a root ed è eseguibile con il bit SUID. L'output mostra come: l'UID effettivo diventa 0 (root), mentre quello reale resta 1000. È la prova che il meccanismo SUID funziona (senza no_new_privs, un binario SUID-root eleva i privilegi).
 
 ## `suid_test.c`
 
@@ -217,6 +261,7 @@ gcc -Wall -Wextra -Wpedantic -std=c11 suid_test.c -o suid_test
 ```
 
 **Output:**
+```text
 Execution without NoNewPrivs
 [Parent before NNP] Real UID: 1000
 [Parent before NNP] Effective UID: 1000
@@ -236,3 +281,10 @@ Effective UID: 1000
 The child process reported the expected effective UID state
 Result of second execution: NoNewPrivs prevented SUID elevation.
 ```
+
+**Significato:** il test esegue lo stesso binario SUID-root due volte, in due condizioni diverse.
+
+- Prima esecuzione (senza no_new_privs): il genitore ha UID reali ed effettivi 1000. Esegue suid_helper (il binario SUID-root), e il figlio riporta Effective UID: 0, il bit SUID ha concesso i privilegi di root. L'escalation è avvenuta, ed è il comportamento atteso in assenza di protezioni.
+- Seconda esecuzione (con no_new_privs): il genitore attiva no_new_privs e riesegue suid_helper. Il figlio riporta Effective UID: 1000, il bit SUID è stato ignorato, l'UID effettivo non è cambiato. L'escalation è bloccata, ed è il comportamento atteso quando no_new_privs è attivo.
+
+In breve, non basta che no_new_privs sia "impostato" (probe0), deve impedire l'escalation (questo test); questo output mostra come nel primo caso il meccanismo SUID funziona, mentre nel secondo no_new_privs lo blocca.
