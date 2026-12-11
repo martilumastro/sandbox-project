@@ -51,6 +51,12 @@ gcc -Wall -Wextra -Wpedantic -std=c11 -c policy_free.c -o policy_free.o
 gcc -Wall -Wextra -Wpedantic -std=c11 -o launcher main.o policy_parser.o policy_validator.o policy_free.o -lyaml
 ```
 
+**Significato:**
+- make clean rimuove i file oggetto (.o) e il binario launcher eventualmente già presenti;
+- make ricompila i quattro sorgenti (main.c, policy_parser.c, policy_validator.c, policy_free.c) in altrettanti file oggetto, poi li linka insieme con libyaml per produrre il binario launcher.
+
+I comandi mostrati sono quelli eseguiti da make: gcc -c per compilare ogni .c in .o, e gcc finale per linkare tutto in launcher. Il risultato è un eseguibile che legge la policy YAML, la valida e stampa il contenuto.
+
 #### Compilazione e creazione dell'eseguibile "launcher" dal parser, validatore e main
 ```bash
 gcc -Wall -Wextra -Wpedantic -std=c11 main.c policy_parser.c policy_validator.c policy_free.c -o launcher -lyaml
@@ -123,3 +129,58 @@ rule: 0
 === Validation ===
 Policy is valid
 ```
+
+**Significato:** il launcher legge base.yaml, riempie una struct Policy in memoria e stampa il contenuto campo per campo, per mostrare cosa ha letto e come lo ha interpretato. Infine chiama il validatore che conferma che la policy è valida. 
+
+L'output è organizzato in sezioni, una per ogni blocco del YAML.
+
+- Metadati
+
+  version: 0.1, description: ..., category: base: i tre campi di intestazione, letti come stringhe.
+
+  Servono a identificare la policy e a scegliere il fallback di categoria.
+
+- Namespace
+
+  mnt=1 pid=1 net=1 ipc=1 uts=1 user=1 cgroup=1 time=0: ogni namespace è un booleano (1 = isolato, 0 = non isolato).
+
+  time=0 perché bubblewrap 0.11.0 non lo supporta (verificato con probe_ns), non perché il kernel non lo permetta.
+
+- Filesystem
+
+  handled_operations: 5 con op[0]=0 … op[4]=4: le cinque operazioni gestite da Landlock, tradotte in enum (0 = FS_WRITE_FILE, 1 = FS_REMOVE_FILE, 2 = FS_REMOVE_DIR, 3 = FS_MAKE_DIR, 4 = FS_MAKE_REG).
+  - write: 1 con write[0]=/tmp: l'unico path in scrittura.
+  - read: 4 con /usr, /lib, /lib64, /etc: i path in lettura.
+  - deny: 2 con /etc/shadow, /root: i path esplicitamente negati, come "cintura di sicurezza" in più.
+
+- Syscalls
+  - profile: 0 è SYSCALL_PROFILE_MINIMAL (il profilo di base).
+  - allow: 0: nessuna eccezione esplicita.
+  - deny: 2 con ptrace e execve: le syscall da bloccare esplicitamente.
+
+- Capabilities
+
+  drop: 0 è CAP_DROP_ALL: azzerare tutte le capability del processo (non solo CapEff, ma anche CapPrm, CapBnd, CapAmb).
+
+- MAC (SELinux)
+  - selinux_domain: myapp_t: il dominio target della transizione.
+  - status: 0 è MAC_PENDING: SELinux non è ancora implementato, è un placeholder dichiarato.
+
+- Requirements
+  - fail_closed: 1 (true): se un controllo obbligatorio fallisce, il launcher non avvia l'applicazione.
+  - mandatory: 4 con no_new_privs, namespaces, seccomp, landlock (enum 0, 1, 2, 3): i controlli che devono essere attivi.
+  - order: 3 con no_new_privs, landlock, seccomp (0, 1, 2): l'ordine di applicazione, vincolato dalle dipendenze.
+
+- BPF LSM
+  - status: 0 è BPF_PENDING; rule: 0 è BPF_RULE_NONE: entrambi placeholder, in attesa della prima campagna sperimentale.
+
+- Validation
+  - Policy is valid: il validatore ha controllato forma, contraddizioni, supporto backend e prerequisiti, e non ha trovato problemi.
+
+In breve, il launcher dimostra di saper leggere il YAML, tradurlo in una struct tipizzata e validarlo. L'output mostra che ogni campo è stato letto e interpretato correttamente:
+- i booleani sono diventati 0/1;
+- le stringhe sono rimaste stringhe;
+- le sequenze sono diventate array con il loro conteggio
+- e gli enum sono stati mappati ai valori corrispondenti.
+
+È il "policy engine" completo, la validazione finale conferma che la policy è coerente e applicabile.
